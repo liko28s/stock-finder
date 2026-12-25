@@ -8,7 +8,8 @@ REQUIRED = {}
 # these keys under [ai]; they still count, [trade] wins.
 TRADE_DEFAULTS = {"take_profit_pct": 4.0, "stop_loss_pct": 8.0, "stop_loss_atr": 2.0, "decision_horizon_days": 5,
                   "cost_bps": 5.0, "short_bps": 3.0}
-OPTIONAL = {"alphavantage": "ALPHAVANTAGE_API_KEY", "tg_token": "TELEGRAM_BOT_TOKEN", "tg_chat": "TELEGRAM_CHAT_ID"}
+OPTIONAL = {"alphavantage": "ALPHAVANTAGE_API_KEY", "tg_token": "TELEGRAM_BOT_TOKEN", "tg_chat": "TELEGRAM_CHAT_ID",
+            "etoro_api": "ETORO_API_KEY", "etoro_user": "ETORO_USER_KEY"}
 
 
 @dataclass
