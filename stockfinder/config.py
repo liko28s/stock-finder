@@ -24,6 +24,7 @@ class Config:
     trade: dict = field(default_factory=lambda: dict(TRADE_DEFAULTS))
     account: dict = field(default_factory=dict)
     market: dict = field(default_factory=dict)
+    paper: dict = field(default_factory=dict)
 
 
 def _dotenv(path=".env"):
@@ -51,4 +52,4 @@ def load(path="config.toml", env=None) -> Config:
     ai["trade"] = trade  # the analyzer's decision question reads the same dict
     ai["account"] = raw.get("account", {})  # position size + fees in each alert's break-even
     return Config(raw.get("universe", {}), raw.get("thresholds", {}), ai, keys, raw.get("feedback", {}), raw.get("alerts", {}),
-                  raw.get("watchlist", {}), trade, ai["account"], raw.get("market", {}))
+                  raw.get("watchlist", {}), trade, ai["account"], raw.get("market", {}), raw.get("paper", {}))
