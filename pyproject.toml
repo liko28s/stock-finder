@@ -12,10 +12,11 @@ dependencies = ["requests", "yfinance"]
 dev = ["pytest"]
 
 [tool.setuptools]
-packages = ["stockfinder", "stockfinder.prompts"]
+packages = ["stockfinder", "stockfinder.prompts", "stockfinder.prompts.b"]
 
 [tool.setuptools.package-data]
-"stockfinder.prompts" = ["*.md"]
+"stockfinder.prompts" = ["*.md", "*.json"]
+"stockfinder.prompts.b" = ["*.md", "*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

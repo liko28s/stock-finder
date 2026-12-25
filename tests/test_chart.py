@@ -3,7 +3,7 @@ import time
 import requests
 
 from stockfinder import chart
-from stockfinder.telegram import format_pick
+from stockfinder.telegram import format_pick, plain
 
 from test_finnhub import Resp
 
@@ -43,5 +43,6 @@ def test_chart_failure_keeps_tradingview_and_never_raises():
 def test_message_shows_time_price_and_links():
     links = {"chart": "https://q/1", "tradingview": "https://tv/1", "when": "2026-10-24 12:14 -05", "price": 17.42}
     t = format_pick("LKQ", "pre-bull", "RSI 22", 0.35, "yahoo", "m", links)
-    assert "Alerted 2026-10-24 12:14 -05 @ 17.42" in t and "📈 Chart: https://q/1" in t and "🔗 TradingView: https://tv/1" in t
+    p = plain(t)
+    assert "2026-10-24 12:14 -05" in p and "17.42" in p and "Chart: https://q/1" in p and "TradingView: https://tv/1" in p
     assert "📈" not in format_pick("LKQ", "pre-bull", "RSI 22", links={**links, "chart": None})

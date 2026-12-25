@@ -9,5 +9,12 @@ __pycache__/
 alerts_state.json
 .serena/
 feedback.json
+calls.db
 .codegraph/
 SPEC.md
+audit/
+scan.log
+nvda_report.json
+.idea/
+paper_state.json
+paper_ledger.jsonl

@@ -19,13 +19,13 @@ def sigma_usd(vol20, days):
     return USD * vol20 * math.sqrt(days) / 100
 
 
-def prompt_block(pick):
+def prompt_block(pick, prompts="a"):
     t = pick["snapshot"]["technicals"]
     vol = t.get("vol20")
     if not vol:
         return ""
     band = ", ".join(f"{h} ±{sigma_usd(vol, d):.2f}" for h, d in HORIZONS.items())
-    return "\n\n" + load_prompt("scenarios").format(USD=USD, side=side(pick["signal"]), vol=vol, band=band)
+    return "\n\n" + load_prompt("scenarios", prompts).format(USD=USD, side=side(pick["signal"]), vol=vol, band=band)
 
 
 def clean(scn, snapshot, signal):
@@ -48,5 +48,7 @@ def clean(scn, snapshot, signal):
 
 
 def lines(scn, signal):
-    rows = "\n".join(f"{h:>2}  {r['worst']:+.2f} / {r['expected']:+.2f} / {r['best']:+.2f}" for h, r in scn.items())
-    return f"💵 {USD} USD sample trade ({side(signal)}), worst / expected / best:\n{rows}\nSimulated, not a forecast."
+    """Telegram HTML: monospace table so the columns line up."""
+    rows = "\n".join(f"{h:<4}{r['worst']:>+8.2f}{r['expected']:>+8.2f}{r['best']:>+8.2f}" for h, r in scn.items())
+    return (f"💵 <b>{USD} USD sample trade ({side(signal)})</b>\n<pre>    {'worst':>8}{'expect':>8}{'best':>8}\n{rows}</pre>\n"
+            "<i>Simulated, not a forecast.</i>")

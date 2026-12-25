@@ -57,7 +57,7 @@ def test_summary_hit_rate():
     s = state()
     fb.apply_reactions(s, [react(1, 10, "👍")])
     r = fb.summary(s)
-    assert r["pre-bull"] == {"tp": 1, "sl": 0, "pending": 0, "hit_rate": 1.0}
+    assert {k: r["pre-bull"][k] for k in ("tp", "sl", "pending", "hit_rate")} == {"tp": 1, "sl": 0, "pending": 0, "hit_rate": 1.0}
     assert r["pre-bear"]["hit_rate"] is None and r["pre-bear"]["pending"] == 1
 
 
@@ -84,3 +84,27 @@ def test_sync_survives_poll_failure():
 
     s = state()
     assert fb.sync(s, Bad(), 5, now=6 * DAY) == 2
+
+
+def test_label_settles_alerts_on_the_price_path_not_reactions():  # V15, V19
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+    ts = datetime(2026, 11, 2, 15, tzinfo=timezone.utc).timestamp()
+    snap = {"technicals": {"close": 100.0, "atr_pct": 1.0}}
+    bars = [{"date": "2026-11-02", "high": 200, "low": 1, "close": 100},  # alert day itself: ignored
+            {"date": "2026-11-03", "high": 101, "low": 99, "close": 100},
+            {"date": "2026-11-04", "high": 105, "low": 99.5, "close": 104}]
+    s = {"offset": None, "alerts": [
+        {"id": 1, "ticker": "A", "signal": "pre-bull", "ts": ts, "outcome": "sl", "snapshot": snap},  # 👎 but tp on path
+        {"id": 2, "ticker": "B", "signal": "pre-bull", "ts": ts, "outcome": None, "snapshot": snap,
+         "trade": {"signal": "pre-bull", "take_profit_pct": 50.0, "decision_horizon_days": 10}},  # window still open
+        {"id": 3, "ticker": "C", "signal": "neutral", "ts": ts, "outcome": None, "snapshot": snap}]}
+    yahoo = SimpleNamespace(path=lambda t, since: bars)
+    trade = {"take_profit_pct": 4.0, "stop_loss_pct": 8.0, "stop_loss_atr": 2.0}
+    assert fb.label(s, yahoo, trade, now=ts + 86400) == 0  # too young: not even fetched
+    assert fb.label(s, yahoo, trade, now=ts + 30 * 86400) == 1
+    a = s["alerts"][0]["auto"]
+    assert a["outcome"] == "tp" and abs(a["ret"] - 4.0) < 1e-9 and a["stop_loss_price"] == 98.0  # 2x 1% ATR stop
+    assert s["alerts"][1].get("auto") is None and s["alerts"][2].get("auto") is None
+    r = fb.summary(s)["pre-bull"]
+    assert r["auto"] == {"tp": 1, "sl": 0, "timeout": 0} and r["sl"] == 1  # both labels kept, side by side

@@ -53,14 +53,25 @@ class Yahoo:
             raise SourceError(f"yahoo: no history for {ticker}")
         return technicals(closes, vols, rsi(closes), highs, lows)
 
-    def path(self, ticker, since_ts):
-        """Daily bars from the alert day to now: [{date, open, high, low, close}] for post-mortems."""
-        start = datetime.fromtimestamp(since_ts, timezone.utc).date().isoformat()
+    def closes(self, ticker, period="2y"):
+        """Daily closes, oldest first (index regime needs 200+)."""
         try:
-            h = self.ticker(ticker).history(start=start, interval="1d").dropna(subset=["Close"])
-            bars = [{"date": str(i.date()), **{k: round(float(r[c]), 2) for k, c in
-                     (("open", "Open"), ("high", "High"), ("low", "Low"), ("close", "Close"))}}
-                    for i, r in h.iterrows()]
+            return self.ticker(ticker).history(period=period, interval="1d")["Close"].dropna().tolist()
+        except Exception as e:
+            raise SourceError(f"yahoo closes {ticker}: {type(e).__name__}") from e
+
+    def path(self, ticker, since_ts, interval="1d"):
+        """Bars from the alert to now: [{date, open, high, low, close, volume}] for post-mortems. Daily bars start on
+        the alert day; intraday ones (e.g. "60m") only after the alert itself."""
+        start = datetime.fromtimestamp(since_ts, timezone.utc).date().isoformat()
+        daily = interval == "1d"
+        try:
+            h = self.ticker(ticker).history(start=start, interval=interval).dropna(subset=["Close"])
+            bars = [{"date": str(i.date()) if daily else i.strftime("%Y-%m-%d %H:%M"),
+                     **{k: round(float(r[c]), 2) for k, c in
+                        (("open", "Open"), ("high", "High"), ("low", "Low"), ("close", "Close"))},
+                     "volume": int(r.get("Volume") or 0)}
+                    for i, r in h.iterrows() if daily or i.timestamp() >= since_ts]
         except Exception as e:
             raise SourceError(f"yahoo path {ticker}: {type(e).__name__}") from e
         if not bars:

@@ -1,7 +1,7 @@
 import pytest
 import requests
 
-from stockfinder.telegram import LIMIT, Console, NotifyError, Telegram, format_pick
+from stockfinder.telegram import LIMIT, Console, NotifyError, Telegram, content, format_pick, plain
 
 from test_finnhub import Resp
 
@@ -40,7 +40,27 @@ def test_sends_ticker_signal_reasoning():
 
 
 def test_truncates_to_telegram_limit():
-    assert len(format_pick("X", "pre-bull", "a" * 10000)) == LIMIT
+    assert content("<b>" + "a" * 10000 + "</b>") == {"text": "a" * LIMIT}
+    assert len(plain(format_pick("X", "pre-bull", "a" * 10000))) < LIMIT
+
+
+def test_html_escaped_and_decision_shown():
+    d = {"question": "Win?", "news": "A <b> & B", "model": "x/decider:free", "probability": 0.82, "answer": True,
+         "target": {"side": "short", "take_profit_pct": 4.0, "stop_loss_pct": 3.0, "horizon_trading_days": 5,
+                    "take_profit_price": 96.0, "stop_loss_price": 103.0, "chance_base_rate": 0.4}}
+    t = format_pick("AAPL", "pre-bull", "rsi<30 & more", decision=d)
+    assert "rsi&lt;30 &amp; more" in t and "A &lt;b&gt; &amp; B" in t
+    assert all(s in plain(t) for s in ("Decision model answer", "YES", "82%", "chance alone: 40%", "short", "Take profit: 4% at 96.00", "Stop loss: 3% at 103.00", "x/decider:free", "rsi<30 & more"))
+    assert "not available" in format_pick("AAPL", "pre-bull", "r", decision={"question": "q", "news": "n", "error": "e"})
+
+
+def test_hedge_block_follows_the_decision_block():
+    d = {"question": "Win long?", "news": "n", "model": "m", "probability": 0.3, "answer": False,
+         "target": {"side": "long", "take_profit_pct": 4.0, "stop_loss_pct": 3.0, "horizon_trading_days": 5}}
+    h = {**d, "question": "Win short?", "probability": 0.6, "answer": True, "target": {**d["target"], "side": "short"}}
+    t = plain(format_pick("AAPL", "pre-bull", "r", decision={**d, "hedge": h}))
+    assert t.index("Decision model answer\n") < t.index("Decision model answer (Hedge)\nWin short?") < t.index("Latest news")
+    assert t.count("(Hedge)") == 1 and "Decision model answer (Hedge)" not in plain(format_pick("AAPL", "pre-bull", "r", decision=d))
 
 
 def test_failure_does_not_leak_token():

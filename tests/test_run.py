@@ -163,7 +163,7 @@ def test_digest_once_when_quiet_and_debug_sends_all():
     assert n.texts == []                                   # too early
     run(CFG, Src(), None, Analyzer(err=AIError("x")), n, seen, now=LATE)
     run(CFG, Src(), None, Analyzer(err=AIError("x")), n, seen, now=LATE)
-    assert len(n.texts) == 1 and n.texts[0].startswith("Daily digest")
+    assert len(n.texts) == 1 and "Daily digest" in n.texts[0]
     n = Notifier()
     run(CFG, Src(), None, Analyzer(err=AIError("x")), n, {}, debug=True, now=LATE)
     assert any("unusable" in t for t in n.texts) and any("scanned" in t for t in n.texts)
