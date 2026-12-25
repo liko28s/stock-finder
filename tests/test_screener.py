@@ -111,3 +111,41 @@ def test_relevance_prefers_big_volume_backed_moves():
     from stockfinder.screener import relevance
     assert relevance(mv(8.2, vol=3.0)) > relevance(mv(8.2, vol=1.5)) > relevance(mv(5.0, vol=1.5))
     assert relevance(mv(0.5, rsi=22)) > relevance(mv(0.5, rsi=45))  # oversold extreme still ranks
+
+
+def test_partial_session_volume_is_scaled_and_thin_names_skipped():  # V18
+    from datetime import datetime
+    from stockfinder.screener import NY, classify_ex, session_fraction
+    noon = datetime(2026, 11, 25, 12, 45, tzinfo=NY).timestamp()
+    assert session_fraction(noon) == 0.5 and session_fraction(datetime(2026, 11, 25, 17, tzinfo=NY).timestamp()) == 1.0
+    assert session_fraction(datetime(2026, 11, 28, 12, tzinfo=NY).timestamp()) == 1.0  # Saturday
+    half = snap(rsi=25, vol=0.9)
+    assert classify_ex(half, TH)[0] is None and classify_ex(half, TH, 0.5)[0] == "pre-bull"  # 0.9 by noon = 1.8 pace
+    thin = snap(rsi=25)
+    thin["technicals"]["dollar_volume20"] = 1e6
+    assert classify(thin, {**TH, "min_dollar_volume": 5e6}) is None and classify(thin, TH) == "pre-bull"
+
+
+def test_move_trigger_is_volatility_normalized():  # V18
+    ta = {**TH, "move_atr": 2.5, "move_pct": 5.0}
+    calm, wild = mv(4.0), mv(8.0)
+    calm["technicals"]["atr_pct"], wild["technicals"]["atr_pct"] = 1.2, 6.0
+    assert classify(calm, ta) == "pre-bull"  # 4% on a 1.2% ATR stock: 3.3 ATRs
+    assert classify(wild, ta) is None  # 8% on a 6% ATR stock: an ordinary day
+    assert classify(mv(8.0), ta) == "pre-bull"  # no ATR: falls back to move_pct
+
+
+def test_pick_carries_family():  # V17
+    assert screen(["X"], lambda t: mv(8.2), TM)[0]["family"] == "momentum"
+    assert screen(["X"], lambda t: snap(rsi=25), TH)[0]["family"] == "reversion"
+    assert screen(["X"], lambda t: snap(s20=12, s50=11, p20=10.5, p50=11), TH)[0]["family"] == "trend"
+
+
+def test_oversold_long_needs_close_above_sma200_when_enabled():
+    th = {**TH, "reversion_above_sma200": True, "reversion_volume_ratio": 0}
+    up, down = snap(rsi=25, vol=0.5), snap(rsi=25, vol=0.5)
+    up["technicals"]["sma200"], down["technicals"]["sma200"] = 0.5, 2.0   # close is 1
+    assert classify(up, th) == "pre-bull"        # volume rule off for oversold longs
+    assert classify(down, th) is None            # under the 200d average
+    assert classify(snap(rsi=25, vol=0.5), th) is None  # no sma200 (new listing): can't confirm the uptrend
+    assert classify(snap(rsi=75, vol=0.5), th) is None  # other triggers keep the volume rule

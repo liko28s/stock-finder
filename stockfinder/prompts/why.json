@@ -1,0 +1,5 @@
+{
+ "momentum": "momentum: a large 1-day move on high volume, with no RSI/MA extreme; judge whether it is a breakout or an exhausted spike",
+ "rsi_ma": "RSI extreme or moving-average cross on high volume",
+ "watchlist": "watchlist dip: RSI {rsi_max:g} or lower on a large, steady stock; judge whether this pullback can rise {take_profit_pct:g}% within {days} trading days"
+}

@@ -16,22 +16,48 @@ or prints them in your terminal.
 > not financial advice.
 
 ```text
-🟢 #NVDA #pre_bull
-PRE-BULL · confidence 72%
+📊 NVDA · bull/bear study
+#NVDA #pre_bull
+2026-10-23 · close 131.42
 
-RSI 28.6 is oversold on 2.1x average volume; MACD histogram turned up (0.42) and zscore20 -2.3 says price is
-stretched below its 20d mean, while ADX 27.9 with minus_di 31.2 still shows a live downtrend, so size small.
+🎯 Screener signal: 🟢 PRE-BULL
+• Trigger: RSI extreme or moving-average cross
+• RSI: 28.6
+• Volume: 2.1x average
 
-Data: yahoo · AI: google/gemma-4-31b-it:free. Advisory only, not a trade order.
+🧠 AI analysis
+• Call: 🟢 PRE-BULL
+• Confidence: 72%
+• Model: google/gemma-4-31b-it:free
+• Data: yahoo
 
-💵 10 USD sample trade (long), worst / expected / best:
-1w  -0.91 / +0.12 / +1.05
-4w  -1.81 / +0.30 / +2.10
-6m  -4.55 / +0.50 / +5.27
+RSI 28.6 is oversold on 2.1x average volume; MACD histogram turned up (0.42), while ADX 27.9 with minus_di 31.2
+still shows a live downtrend, so size small.
+
+⚖️ Decision model answer
+Will a long position in NVDA reach its 4% take profit before its 3% stop loss within 5 trading days?
+• Answer: ❌ NO
+• Probability of yes: 31% (chance alone: 36%)
+• Trade: long, 5 trading days
+• Take profit: 4% at 136.68
+• Stop loss: 8% at 120.91 (2x ATR, max 8%)
+• Model: perplexity/pplx-decider-v1.3:free
+
+📰 Latest news evaluated
+[Fri, 23 Oct 2026 12:00:00 +0000] Example headline.
+
+💵 10 USD sample trade (long)
+       worst  expect    best
+1w     -0.91   +0.12   +1.05
+6m     -4.55   +0.50   +5.27
 Simulated, not a forecast.
 
-🕒 Alerted 2026-10-23 10:30 CDT @ 131.42
-🔗 TradingView: https://www.tradingview.com/chart/?symbol=NVDA
+🔔 Alert
+• Time: 2026-10-23 10:30 CDT
+• Price: 131.42
+🔗 TradingView
+
+Advisory only, not a trade order.
 ```
 <sub>Sample alert (illustrative numbers, trimmed).</sub>
 
@@ -102,7 +128,7 @@ uv run --extra dev pytest -q                  # tests
 In cron, call uv by absolute path (cron's `PATH` is minimal; find it with `which uv`):
 
 ```cron
-*/30 8-15 * * 1-5  cd /path/to/stock-finder && $HOME/.local/bin/uv run python -m stockfinder.run >> scan.log 2>&1
+0 7-15/2 * * 1-5  cd /path/to/stock-finder && $HOME/.local/bin/uv run python -m stockfinder.run >> scan.log 2>&1
 ```
 
 Everywhere else in this README, `.venv/bin/python` can be swapped for `uv run python`.
@@ -210,8 +236,8 @@ possible.
 
 | Destination | What is sent | What is never sent |
 |---|---|---|
-| Yahoo Finance / Alpha Vantage | ticker symbols | anything about you |
-| OpenRouter (or **nothing**, with Ollama) | ticker, public price/indicator/fundamental numbers, and for post-mortems the original reasoning plus your 👍/👎 | portfolio, positions, balances, identity, your other API keys |
+| Yahoo Finance / Alpha Vantage | ticker symbols (also for the headline feed) | anything about you |
+| OpenRouter (or **nothing**, with Ollama) | ticker, public price/indicator/fundamental numbers, the first result and a public headline (decision model), and for post-mortems the original reasoning plus your 👍/👎 | portfolio, positions, balances, identity, your other API keys |
 | Telegram | the alert text, to *your* chat | anything when unset (console mode) |
 | quickchart.io (optional) | public OHLC candles for the chart | anything when `alerts.chart_links = false` |
 
@@ -219,7 +245,7 @@ possible.
   `alerts.chart_links = false` and the only outbound traffic is the public market data fetch.
 - Free OpenRouter models may log or train on prompts. stock-finder only ever sends public market data, but pick a
   paid or zero-retention model if that matters to you.
-- State files (`alerts_state.json`, `feedback.json`) stay local and are gitignored.
+- State files (`alerts_state.json`, `feedback.json`, `calls.db`) stay local and are gitignored.
 
 ### 🛡️ Safety rails on the AI
 
@@ -237,17 +263,17 @@ possible.
 cron runs the scan repeatedly. `alerts_state.json` records the last signal per ticker, so a pick is alerted once
 per day, not on every scan (the state resets each morning).
 
-Every 30 min, weekdays, US market hours (cron uses **local** time: 8:00–15:30 CDT ≈ 9:00–16:30 ET; adjust to your
+Every 2 hours, weekdays, 7:00–15:00 local (cron uses **local** time; 15:00 is the last run, which sends the daily digest; adjust to your
 time zone):
 
 ```cron
-*/30 8-15 * * 1-5  cd /path/to/stock-finder && .venv/bin/python -m stockfinder.run >> scan.log 2>&1
+0 7-15/2 * * 1-5  cd /path/to/stock-finder && .venv/bin/python -m stockfinder.run >> scan.log 2>&1
 ```
 
 Install it:
 
 ```bash
-(crontab -l 2>/dev/null; echo '*/30 8-15 * * 1-5  cd /path/to/stock-finder && .venv/bin/python -m stockfinder.run >> scan.log 2>&1') | crontab -
+(crontab -l 2>/dev/null; echo '0 7-15/2 * * 1-5  cd /path/to/stock-finder && .venv/bin/python -m stockfinder.run >> scan.log 2>&1') | crontab -
 ```
 
 Keep the interval above `ttl_seconds` in `config.toml`. Every run refetches, so nothing stale is reused.
@@ -276,6 +302,69 @@ With `ai.backend = "openrouter"`, a failing model (error, rate limit, unparsable
 `openrouter_fallbacks`, then to any other free OpenRouter model, up to `max_model_tries` per pick. It sticks with the
 last model that worked and logs per-model calls, time and tokens. `auto_free_models = false` turns off discovery. The
 alert footer names the model that answered.
+
+### Decision model (second call)
+
+After the analysis passes validation, a second call goes to a **decision model** (OpenRouter Decisions API) with the
+data, the first result and the latest Yahoo Finance headline for the ticker. It answers one yes/no question: *will a
+position in the call's direction reach its take profit (4%) before its stop loss within 5 trading days?* The stop is 2x the stock's
+average daily range (ATR), capped at 8% (`ai.stop_loss_atr`, `ai.stop_loss_pct`); the trade **needs a minimum win rate**
+equal to the trade's break-even point (stop / (take profit + stop)), never less than 50%. The
+message shows YES (probability 50% or more) or NO, the probability of success, how often chance alone would win that trade, the
+price levels and the model. It never blocks an alert. A **hedge** call follows: the same question on the same data with only the side flipped (a long
+becomes a short and vice versa, mirrored price levels), shown as "Decision model answer (Hedge)" and logged as
+`process = "hedge"`; it is not part of the final review. Settings: `ai.take_profit_pct`, `ai.stop_loss_pct`,
+`ai.decision_horizon_days`, `ai.decision_models` (free ones by default, `[]` disables; skipped without an OpenRouter
+key). Wording: `stockfinder/prompts/decision.json`.
+
+### Final review (third call)
+
+When the decision model answered, the analysis model gets its first call, the decision model's answer and the same
+data, and decides the final action: **keep**, **reverse** (opposite trade, even against the screener) or **none**
+(stand aside). The message shows the initial analysis, the decision model and the 🏁 final decision. A reversed call
+is rated with 👍/👎 like any alert; "no action" goes out without 👍/👎 or a feedback record. If the review fails, the
+first call stands ("review unavailable"). Prompt: `prompts/review.md`. Re-run today's sent alerts through it from
+`calls.db` (no refetch): `.venv/bin/python -m stockfinder.resend`.
+
+### Prompts, call log and A/B testing
+
+- Every chat prompt is a system message plus a user message with the data in XML tags (`stockfinder/prompts/*.md`,
+  split by a `=== user ===` line). The decision model gets a structured JSON (`prompts/decision.json`): question,
+  the trade definition, method, rules and true/false criteria.
+- `prompts/indicators.md` explains each metric (what it measures, scale, how to read it) and is inserted into every
+  prompt, so all models read the numbers the same way.
+- Every model call (also failures) is stored in `calls.db` (SQLite, local, gitignored): full request, raw reply,
+  parsed result, model, prompt set and template hash, validator verdict, time, tokens, cost and the data at call time.
+  `pick_id` links an analysis to its decision.
+- `.venv/bin/python -m stockfinder.evaluate` compares models and prompt versions (success, latency, cost; once enough
+  days pass, hit rate and Brier score). For decisions a win = take profit before stop (same-day touch of both = loss).
+- `.venv/bin/python -m stockfinder.replay --sets a,b` sends the same logged data through both sets (paired A/B).
+- **A/B**: set "a" is `prompts/`; set "b" is `prompts/b/`, holding only what differs (change one thing at a time).
+  Run with `--prompts b` or `ai.prompt_set = "b"`. Current experiment: `b/decision.json` withholds the first analysis from the decision model (`state_omit`).
+
+### Account: position size and fees
+
+`[account]` holds your budget, the most a trade may lose (`risk_pct` of the budget, fees included) and eToro's costs:
+a fixed fee on opening and on closing real stock (longs), a 0.15% spread each way on CFDs (shorts; overnight fees not
+modelled). Each alert then suggests a position size, shows the net result in USD at the take profit and at the stop,
+and its "min. win rate needed" includes fees; the decision model's YES must beat it.
+
+### Watchlist (large, steady stocks)
+
+`[watchlist]` gives large caps (AAPL, MSFT, INTC, ...) their own slots, since the volume rule and the movers'
+ranking otherwise crowd them out. Long only: RSI at or below `rsi_max` (30), no volume rule, and its own trade: take
+profit 3%, stop 2x ATR capped at 8%, 10 trading days. On 2017-2026 daily data for these stocks this reached the take
+profit first 72% of the time (buying on any day: 59%); weakest years 2019-2020 (55-60%). The rule decides: every
+watchlist pick is sent as a long, and the AI analysis, decision model (on the long trade) and review are shown as
+advisory opinions, never a veto. Rated with 👍/👎 like any alert. Off: `watchlist.enabled = false`.
+
+### Bull/bear study per pick
+
+Every pick that passes the config rules (universe, `ttl_seconds`, thresholds, `max_picks`, not yet alerted today) gets
+the study: each indicator rule is backtested on ~5y of that ticker's daily bars, and the result plus the newest
+headline go into the one analysis call and the one message. No alert if the AI contradicts the backtest rule signal (a
+flat one doesn't block). Too little history or a data error just skips the study. Off: `alerts.study = false`.
+Report for any ticker, nothing sent: `.venv/bin/python -m stockfinder.study NVDA`.
 
 ## Configuration reference
 

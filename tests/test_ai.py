@@ -31,7 +31,8 @@ def test_both_backends_return_same_schema():
     for b in ("openrouter", "ollama"):
         http = FakeHttp()
         out[b] = Analyzer({**CFG, "backend": b}, {"openrouter": "k"}, http).analyze(PICK)
-        prompts = [c[1]["messages"][0]["content"] for c in http.calls]
+        assert [m["role"] for m in http.calls[0][1]["messages"]] == ["system", "user"]
+        prompts = ["\n=== user ===\n".join(m["content"] for m in c[1]["messages"]) for c in http.calls]
         assert prompts == [build_prompt(PICK)]  # same prompt both paths
     out["openrouter"].pop("model")  # openrouter tags which model answered
     assert out["openrouter"] == out["ollama"] == VERDICT
@@ -108,11 +109,15 @@ def test_unparsable_reply_also_rolls_over():
 
 def test_postmortem_schema_and_rollover():
     from stockfinder.ai import parse_postmortem
-    ok = json.dumps({"assessment": "lucky", "what_happened": "RSI 27 then +8%", "adjustments": ["raise volume_ratio"]})
+    extra = {"exit_review": "no", "level_review": "fine", "suggested_levels": {"take_profit_pct": None, "stop_loss_pct": 5}}
+    ok = json.dumps({"assessment": "lucky", "what_happened": "RSI 27 then +8%", "adjustments": ["raise volume_ratio"], **extra})
     assert parse_postmortem(ok)["assessment"] == "lucky"
     for bad in ("nope", json.dumps({"assessment": "great", "what_happened": "x"}),
                 json.dumps({"assessment": "lucky", "what_happened": " "}),
-                json.dumps({"assessment": "lucky", "what_happened": "x", "adjustments": [1]})):
+                json.dumps({"assessment": "lucky", "what_happened": "x", "adjustments": [1]}),
+                json.dumps({"assessment": "lucky", "what_happened": "x", "adjustments": []}),  # no exit/level review
+                json.dumps({"assessment": "lucky", "what_happened": "x", "adjustments": [], **extra,
+                            "suggested_levels": {"take_profit_pct": 99}})):
         with pytest.raises(AIError):
             parse_postmortem(bad)
 
@@ -146,3 +151,17 @@ def test_null_content_is_aierror_not_crash():
             return Resp({"choices": [{"message": {"content": None}}]})
     with pytest.raises(AIError, match="empty reply"):
         Analyzer(CFG, {"openrouter": "k"}, Null()).analyze(PICK)
+
+
+def test_auth_failure_aborts_without_rolling():
+    from stockfinder.ai import AIAuthError
+
+    class Expired(RollHttp):
+        def post(self, url, json, timeout, headers=None):
+            self.used.append(json["model"])
+            return Resp({}, err=requests.HTTPError("401", response=type("R", (), {"status_code": 401})()))
+
+    http = Expired(listing=[])
+    with pytest.raises(AIAuthError):
+        Analyzer({**CFG, "openrouter_fallbacks": ["b"]}, {"openrouter": "k"}, http).analyze(PICK)
+    assert http.used == ["m"]

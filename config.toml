@@ -7,22 +7,74 @@ max_tickers = 120           # cap on total scanned (config + discovered), API po
 rsi_oversold = 30
 rsi_overbought = 70
 max_picks = 15         # only the most relevant N screened picks per scan get an AI call
-move_pct = 5.0         # |1-day move| that flags a momentum pick (needs volume_ratio too); remove to disable
-volume_ratio = 1.5     # today's volume / 20d avg
+move_atr = 2.5         # |1-day move| / atr_pct that flags a momentum pick (needs volume_ratio too); 5% means little on a wild stock
+move_pct = 5.0         # fallback when ATR is missing; remove both to disable momentum
+min_dollar_volume = 5000000  # skip names trading under $5M/day (20d avg volume x price): spreads eat thin names
+reversion_volume_ratio = 0   # oversold longs: volume rule off (backtest: it hurt, train -0.07% / test -0.16% excess per trade)
+reversion_above_sma200 = true # oversold longs only when close > 200d average (backtest: +0.5% excess per trade, train AND test)
+volume_ratio = 1.5     # today's volume / 20d avg; during market hours scaled by the share of the session elapsed
 max_downtrend_adx = 25 # skip oversold pre-bull picks when adx is above this and -DI > +DI (falling knife); remove to disable
 ttl_seconds = 900      # max age of fetched data (V1)
 
 [ai]
 backend = "openrouter" # or "ollama"
-openrouter_model = "nvidia/nemotron-3-ultra-550b-a55b:free"  # tried first
-openrouter_fallbacks = ["poolside/laguna-s-2.1:free", "google/gemma-4-31b-it:free", "google/gemma-4-26b-a4b-it:free"]  # explicit models tried next
-auto_free_models = true     # then roll over to any other free OpenRouter model
+openrouter_model = "thinkingmachines/inkling-2-mini"  # tried first (paid, ~$0.08/M in): 99% ok vs gemma free tier 0-4% (429) in calls.db
+openrouter_fallbacks = ["google/gemma-4-31b-it:free", "google/gemma-4-26b-a4b-it:free", "nvidia/nemotron-3-ultra-550b-a55b:free"]  # explicit models tried next
+decision_models = ["perplexity/pplx-decider-v1.3:free", "perplexity/pplx-decider-flash-v1.3:free"]  # 2nd call: judges the result vs news; [] disables
+prompt_set = "a"             # A/B testing: "a" or a folder under stockfinder/prompts (e.g. "b"); --prompts b overrides
+auto_free_models = false     # then roll over to any other free OpenRouter model
 max_model_tries = 4         # models tried per pick (60s timeout each); sticks to the last winner
 ollama_model = "openbmb/minicpm5"
 ollama_url = "http://localhost:11434"
+
+[trade]
+# V15: the one trade everything is scored on: study rule picks + backtest, decision question, automatic outcome labels.
+# Long or short at the signal-day close; wins at +take_profit_pct before the stop; stop = stop_loss_atr x atr_pct,
+# capped at stop_loss_pct; both touched the same day = stop; neither by decision_horizon_days = close out (timeout).
+take_profit_pct = 4.0
+stop_loss_pct = 8.0
+stop_loss_atr = 2.0
+decision_horizon_days = 5
+cost_bps = 50.0              # round trip per switch: eToro 2 USD on a ~400 USD position (was 5)
+short_bps = 3.0              # extra per short trade (borrow)
+
+[account]
+# Your eToro account: sizes each alert and puts fees into its break-even. Real stock (long, no leverage) pays a fixed
+# fee on open AND on close (SL/TP closes too); shorts on eToro are CFDs: 0.15% spread each way, no fixed fee, plus
+# overnight fees that are NOT modelled here.
+budget_usd = 1000
+risk_pct = 1.0              # most a trade may lose at its stop, fees included, as % of budget (10 USD)
+max_position_pct = 50       # biggest position as % of budget (500 USD)
+fee_per_side_usd = 1.0      # eToro fixed stock fee, charged when opening and when closing
+cfd_spread_pct = 0.15       # eToro CFD open/close spread, each way
+
+[watchlist]
+# Large, steady stocks the volatile movers crowd out. Long only: RSI at or below rsi_max, no volume rule, own slots
+# (not counted in max_picks), own trade. Backtest 2017-2026 on these: 72% reached +3% before the stop within 10 days.
+enabled = true
+tickers = ["AAPL", "MSFT", "INTC", "GOOGL", "AMZN", "META", "JPM", "XOM", "NVDA"]
+rsi_max = 30
+take_profit_pct = 3.0
+stop_loss_atr = 2.0
+stop_loss_pct = 8.0
+decision_horizon_days = 10
 
 [feedback]
 review_after_days = 5  # remind on unresolved alerts after this many days (react 👍 TP hit / 👎 SL hit)
 
 [alerts]
+study = true        # bull/bear backtest study for every screened pick (one message; blocks calls the rules contradict)
 chart_links = true  # add a QuickChart candlestick (marked at the alert) + TradingView link; sends only public OHLC to quickchart.io
+
+[market]
+# Trend-following layer on the index: SPY vs its 50d/200d averages sets the regime (uptrend / pullback / rebound /
+# downtrend) and a suggested index exposure. gate = drop stock calls that fight the trend (longs in a downtrend,
+# shorts in an uptrend). Telegram message once per regime/event change; reversal events fire on index moves like
+# +2.5% off the 10-day low while still >4% under the 60-day high.
+enabled = true
+symbol = "SPY"
+gate = false      # off: no evidence it adds profit (see .sf/review-tuning/REPORT.md); it would also block the reversion longs (+2.54% 5d, n=81)
+shock_pct = 2.0    # |1-day move| that is called out
+bounce_pct = 2.5   # rally off the 10d low
+drop_pct = 2.5     # slide off the 10d high
+dip_pct = 4.0      # depth under the 60d high that makes a bounce a "reversal"

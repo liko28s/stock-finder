@@ -85,7 +85,7 @@ def test_path_returns_daily_bars_since_alert():
     df = pd.DataFrame({"Open": [10, 11], "High": [11, 13], "Low": [9, 10.5], "Close": [10.5, 12.0]},
                       index=pd.to_datetime(["2026-10-20", "2026-10-21"]))
     bars = yahoo(hist=df).path("AAPL", time.time())
-    assert bars == [{"date": "2026-10-20", "open": 10.0, "high": 11.0, "low": 9.0, "close": 10.5},
-                    {"date": "2026-10-21", "open": 11.0, "high": 13.0, "low": 10.5, "close": 12.0}]
+    assert bars == [{"date": "2026-10-20", "open": 10.0, "high": 11.0, "low": 9.0, "close": 10.5, "volume": 0},
+                    {"date": "2026-10-21", "open": 11.0, "high": 13.0, "low": 10.5, "close": 12.0, "volume": 0}]
     with pytest.raises(SourceError):
         yahoo(err=RuntimeError("x")).path("AAPL", time.time())
