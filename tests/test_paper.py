@@ -186,3 +186,9 @@ def test_main_refuses_without_keys_or_when_disabled(tmp_path, monkeypatch):
     c.write_text(c.read_text().replace("false", "true"))
     with pytest.raises(SystemExit, match="ETORO_API_KEY"):
         paper.main([], str(c))
+
+
+def test_shipped_config_has_the_paper_section_switched_off_until_keys_exist():
+    from stockfinder.config import load
+    pc = load().paper
+    assert pc["enabled"] is False and pc["size_usd"] == 500.0 and pc["max_open"] == 2 and pc["benchmark"] == "SPY"

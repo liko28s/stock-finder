@@ -73,6 +73,7 @@ Advisory only, not a trade order.
 - [Security & privacy](#security--privacy)
 - [Running on a schedule](#running-on-a-schedule)
 - [Alerts, feedback & post-mortems](#alerts-feedback--post-mortems)
+- [Paper account (simulation)](#paper-account-simulation)
 - [Configuration reference](#configuration-reference)
 - [Development](#development)
 
@@ -137,6 +138,7 @@ Everywhere else in this README, `.venv/bin/python` can be swapped for `uv run py
 | Variable | Needed? | What for |
 |---|---|---|
 | `OPENROUTER_API_KEY` | when `ai.backend = "openrouter"` | LLM calls ([free models](https://openrouter.ai/models?max_price=0) work) |
+| `ETORO_API_KEY` + `ETORO_USER_KEY` | optional | eToro read-only market data for the paper account |
 | `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` | optional | Telegram delivery. **Without them, alerts print to the console.** |
 | `ALPHAVANTAGE_API_KEY` | optional | fallback data source when Yahoo fails |
 
@@ -366,6 +368,35 @@ headline go into the one analysis call and the one message. No alert if the AI c
 flat one doesn't block). Too little history or a data error just skips the study. Off: `alerts.study = false`.
 Report for any ticker, nothing sent: `.venv/bin/python -m stockfinder.study NVDA`.
 
+## Paper account (simulation)
+
+`python -m stockfinder.paper` runs a **virtual 1000 USD** account that trades the oversold-long rule by itself on
+**eToro bid/ask** prices, pays the fixed fee on every open and close, and is judged against **SPY bought and held** on the
+same quotes. It never sends an order: the eToro client only does `GET` on market-data and instrument-lookup paths, and
+refuses anything else before a request is made.
+
+1. In the eToro app: Settings → Trading → API Key Management → Create New Key. Pick the demo environment and the most
+   restricted (read-only / market data) permissions the form offers.
+2. Put the two values in `.env` yourself: `ETORO_API_KEY` (public key) and `ETORO_USER_KEY` (user key).
+3. Confirm the response shapes once: `.venv/bin/python -m stockfinder.etoro probe`.
+4. Set `[paper] enabled = true` in `config.toml`, then run it during US market hours every 30 minutes:
+
+```cron
+*/30 9-16 * * 1-5  cd /path/to/stock-finder && .venv/bin/python -m stockfinder.paper >> paper.log 2>&1
+```
+
+(cron uses local time; the program ignores ticks outside the 9:30-16:00 New York session.) A stop is only as tight as
+the polling: it is filled at the bid seen on the run, never at the stop price.
+
+- **Ledger:** `paper_ledger.jsonl` (append-only, one JSON event per line) and `paper_state.json` (cash, positions,
+  closed trades). Both are gitignored.
+- **Telegram:** one message when a paper trade opens and one when it closes (the pair worth copying by hand), plus one
+  summary on Friday afternoon. No other messages. Without Telegram it prints to the console.
+- **On demand:** `.venv/bin/python -m stockfinder.paper summary` prints equity vs SPY, fees, the eToro-vs-Yahoo entry gap
+  and the verdict.
+- **Verdict rule (fixed up front):** after 20 closed trades or 12 weeks, whichever comes first, keep the strategy only if
+  its net return is at least SPY's and it made at least 20 trades; otherwise switch it off.
+
 ## Configuration reference
 
 All tuning lives in [`config.toml`](config.toml):
@@ -387,6 +418,8 @@ All tuning lives in [`config.toml`](config.toml):
 | `ai.ollama_model` / `ollama_url` | `localhost:11434` | Local backend |
 | `feedback.review_after_days` | 5 | When to nudge for a 👍/👎 |
 | `alerts.chart_links` | `true` | QuickChart + TradingView links |
+| `paper.enabled` / `size_usd` / `max_open` | `false` / 500 / 2 | Paper account on eToro quotes (see above) |
+| `market.enabled` / `gate` | `true` / `false` | SPY regime message; `gate` drops stock calls that fight the index trend |
 
 ## Development
 

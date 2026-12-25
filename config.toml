@@ -78,3 +78,16 @@ shock_pct = 2.0    # |1-day move| that is called out
 bounce_pct = 2.5   # rally off the 10d low
 drop_pct = 2.5     # slide off the 10d high
 dip_pct = 4.0      # depth under the 60d high that makes a bounce a "reversal"
+
+[paper]
+# Simulated account on eToro bid/ask (python -m stockfinder.paper). Simulation only: no order is ever sent. Needs
+# ETORO_API_KEY and ETORO_USER_KEY (read-only market data) in .env. Fees come from [account].fee_per_side_usd; exits use
+# [trade] take_profit_pct / stop_loss_pct / decision_horizon_days. Trades only the oversold-long rule (reversion family).
+enabled = false          # turn on after adding the eToro keys
+start_usd = 1000.0
+size_usd = 500.0         # per position (backtest cost model: 2 USD round trip = 0.4%); the second one shrinks to fit its fee
+max_open = 2
+benchmark = "SPY"        # bought and held on the same quotes from the first run
+scan_every_min = 120     # how often to look for entries; exits are checked on every run
+verdict_trades = 20      # window ends at this many closed trades or verdict_weeks, whichever first
+verdict_weeks = 12       # keep only if net return >= SPY and trades >= verdict_trades
